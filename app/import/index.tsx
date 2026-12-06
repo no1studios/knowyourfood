@@ -46,7 +46,9 @@ export default function ImportScreen() {
     try {
       const { recipe, prompt } = await createManualRecipe(source);
       if (prompt) {
-        router.replace(`/account-prompt?variant=${prompt}`);
+        router.replace(
+          `/account-prompt?variant=${prompt}&recipeId=${encodeURIComponent(recipe.id)}&continue=edit`,
+        );
       } else {
         router.replace(`/recipe/${recipe.id}/edit`);
       }

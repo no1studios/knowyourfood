@@ -14,12 +14,20 @@ type Variant = AccountPromptKind | 'banner-quiet';
 
 /** Guest A1–A6 — AccountPrompt sheet variants (+ quiet banner redirect). */
 export default function AccountPromptScreen() {
-  const { variant: raw = 'n-recipes' } = useLocalSearchParams<{ variant?: string }>();
+  const {
+    variant: raw = 'n-recipes',
+    recipeId,
+    continue: continueTo,
+  } = useLocalSearchParams<{
+    variant?: string;
+    recipeId?: string;
+    continue?: string;
+  }>();
   const variant = (raw as Variant) || 'n-recipes';
   const { locale } = useLocale();
   const { colors, type, radius, space } = useTheme();
   const insets = useSafeAreaInsets();
-  const { recipes, notePromptShown, seedDemoData, signedIn } = useGuestSession();
+  const { recipes, notePromptShown, seedDemoData, signedIn, getRecipe } = useGuestSession();
   const c = copy(locale);
 
   useEffect(() => {
@@ -41,9 +49,10 @@ export default function AccountPromptScreen() {
     return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
   }
 
-  const latest = recipes[0];
+  const linked =
+    (typeof recipeId === 'string' && recipeId ? getRecipe(recipeId) : undefined) || recipes[0];
   const recipeTitle =
-    locale === 'hi' && latest?.titleHi ? latest.titleHi : latest?.title || c.ap.saveFallbackTitle;
+    locale === 'hi' && linked?.titleHi ? linked.titleHi : linked?.title || c.ap.saveFallbackTitle;
 
   const variantCopy =
     variant === 'first-save'
@@ -66,6 +75,11 @@ export default function AccountPromptScreen() {
           : null;
 
   const dismiss = () => {
+    // Create-own / write-yourself: Not now must not abandon the editor.
+    if (continueTo === 'edit' && typeof recipeId === 'string' && recipeId) {
+      router.replace(`/recipe/${recipeId}/edit`);
+      return;
+    }
     if (variant === 'first-import' && recipes[0]) {
       router.replace(`/recipe/${recipes[recipes.length - 1].id}`);
       return;
