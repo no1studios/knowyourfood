@@ -80,7 +80,7 @@ export function RecipeCard({
           <Text numberOfLines={2} style={[type['title-3'], { color: colors.ink }]}>
             {title}
           </Text>
-          {(time || servings) && (
+          {time || servings ? (
             <View style={{ flexDirection: 'row', gap: space[3] }}>
               {time ? (
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
@@ -95,7 +95,7 @@ export function RecipeCard({
                 </View>
               ) : null}
             </View>
-          )}
+          ) : null}
         </View>
         <Icon name="chevronRight" size={20} color={colors.inkMuted} />
       </Pressable>
@@ -187,7 +187,7 @@ export function RecipeCard({
         {hero && description ? (
           <Text style={[type.body, { color: colors.inkMuted }]}>{description}</Text>
         ) : null}
-        {(time || servings) && (
+        {time || servings ? (
           <View style={{ flexDirection: 'row', gap: space[4] }}>
             {time ? (
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
@@ -202,7 +202,7 @@ export function RecipeCard({
               </View>
             ) : null}
           </View>
-        )}
+        ) : null}
       </View>
     </Pressable>
   );

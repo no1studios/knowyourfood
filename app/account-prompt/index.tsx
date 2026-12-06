@@ -41,9 +41,13 @@ export default function AccountPromptScreen() {
     return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
   }
 
+  const latest = recipes[0];
+  const recipeTitle =
+    locale === 'hi' && latest?.titleHi ? latest.titleHi : latest?.title || c.ap.saveFallbackTitle;
+
   const variantCopy =
     variant === 'first-save'
-      ? c.ap.save
+      ? { title: c.ap.save.title, body: c.ap.save.body(recipeTitle) }
       : variant === 'first-import'
         ? c.ap.import
         : variant === 'first-share'

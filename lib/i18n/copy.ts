@@ -362,12 +362,14 @@ export function copy(locale: AppLocale) {
       google: x('Continue with Google', 'Google से जारी रखें'),
       apple: x('Continue with Apple', 'Apple से जारी रखें'),
       notNow: x('Not now', 'अभी नहीं'),
+      saveFallbackTitle: x('Your recipe', 'आपकी रेसिपी'),
       save: {
         title: x('Saved. Want a backup too?', 'सहेज ली गई। बैकअप भी लें?'),
-        body: x(
-          'Paneer butter masala is on this phone. A free account keeps it safe if you change phones.',
-          'पनीर बटर मसाला इस फ़ोन पर सहेजी गई है। मुफ़्त खाते से यह फ़ोन बदलने पर भी सुरक्षित रहेगी।',
-        ),
+        body: (title: string) =>
+          x(
+            `${title} is on this phone. A free account keeps it safe if you change phones.`,
+            `${title} इस फ़ोन पर सहेजी गई है। मुफ़्त खाते से यह फ़ोन बदलने पर भी सुरक्षित रहेगी।`,
+          ),
         toast: x('Saved to My recipes', 'मेरी रेसिपी में सहेजी गई'),
       },
       import: {
