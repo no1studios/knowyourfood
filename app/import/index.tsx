@@ -8,7 +8,7 @@ import { useLocale } from '@/components/LocaleProvider';
 import { useTheme } from '@/components/ThemeProvider';
 import { AppHeader, Button, Icon, RecipeCard, Tag, TextField } from '@/components/ui';
 import { FloatingCta } from '@/components/ui/FloatingCta';
-import type { GuestRecipe } from '@/lib/guest-store';
+import { NEW_RECIPE_ID } from '@/lib/guest-store';
 import { copy } from '@/lib/i18n/copy';
 
 type WayKey = 'screenshot' | 'text' | 'manual';
@@ -19,12 +19,11 @@ const WAY_SOURCES: WayKey[] = ['screenshot', 'text', 'manual'];
 export default function ImportScreen() {
   const { locale } = useLocale();
   const { colors, type, space, radius, elevation } = useTheme();
-  const { importDemoRecipe, createManualRecipe, showToast } = useGuestSession();
+  const { importDemoRecipe, showToast } = useGuestSession();
   const insets = useSafeAreaInsets();
   const c = copy(locale);
   const [link, setLink] = useState(c.imp.linkValue);
   const [saving, setSaving] = useState(false);
-  const [creatingWay, setCreatingWay] = useState<WayKey | null>(null);
 
   const toneBg = {
     mint: colors.pastelMint,
@@ -37,26 +36,10 @@ export default function ImportScreen() {
     haldi: colors.onPastelHaldi,
   } as const;
 
-  const openCreated = async (
-    source: GuestRecipe['importSource'],
-    way: WayKey,
-  ) => {
-    if (creatingWay || saving) return;
-    setCreatingWay(way);
-    try {
-      const { recipe, prompt } = await createManualRecipe(source);
-      if (prompt) {
-        router.replace(`/account-prompt?variant=${prompt}`);
-      } else {
-        router.replace(`/recipe/${recipe.id}/edit`);
-      }
-    } catch (err) {
-      const message =
-        err instanceof Error ? err.message : 'Could not create recipe';
-      showToast(message);
-    } finally {
-      setCreatingWay(null);
-    }
+  /** Open draft editor only — do not persist Untitled until Save. */
+  const openDraftEditor = (source: WayKey) => {
+    if (saving) return;
+    router.push(`/recipe/${NEW_RECIPE_ID}/edit?from=import&source=${source}`);
   };
 
   return (
@@ -109,13 +92,12 @@ export default function ImportScreen() {
           <View style={{ flexDirection: 'row', gap: 10 }}>
             {c.imp.ways.map((w, i) => {
               const way = WAY_SOURCES[i] ?? 'manual';
-              const busy = creatingWay === way;
               return (
                 <Pressable
                   key={w.title}
                   accessibilityRole="button"
-                  disabled={Boolean(creatingWay) || saving}
-                  onPress={() => void openCreated(way, way)}
+                  disabled={saving}
+                  onPress={() => openDraftEditor(way)}
                   style={({ pressed }) => [
                     {
                       flex: 1,
@@ -124,7 +106,7 @@ export default function ImportScreen() {
                       borderRadius: radius.lg,
                       backgroundColor: colors.surface,
                       gap: 10,
-                      opacity: pressed || busy ? 0.85 : 1,
+                      opacity: pressed ? 0.85 : 1,
                     },
                     elevation[1],
                   ]}
@@ -156,7 +138,6 @@ export default function ImportScreen() {
           block
           icon="bookmark"
           loading={saving}
-          disabled={Boolean(creatingWay)}
           onPress={async () => {
             setSaving(true);
             try {

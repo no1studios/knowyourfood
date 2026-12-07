@@ -456,6 +456,12 @@ export function buildImportedDal(link?: string): GuestRecipe {
   };
 }
 
+/**
+ * Route sentinel for create-own drafts (`/recipe/new/edit`).
+ * Opening this path must not create a stored recipe until Save.
+ */
+export const NEW_RECIPE_ID = 'new';
+
 /** Blank recipe for scan / paste-text / write-yourself entry points. */
 export function buildBlankRecipe(
   importSource: GuestRecipe['importSource'] = 'manual',

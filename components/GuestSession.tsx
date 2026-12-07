@@ -89,10 +89,23 @@ type GuestSessionValue = {
   seedDemoData: () => Promise<void>;
   resetGuestData: () => Promise<void>;
   importDemoRecipe: (link?: string) => Promise<{ recipe: GuestRecipe; prompt: AccountPromptKind | null }>;
-  /** Create a blank recipe (scan / paste / write) and optionally kick sync. */
+  /**
+   * Persist a new manual/scan/paste recipe. Call only on Save — opening the
+   * editor must not create Untitled orphans.
+   */
   createManualRecipe: (
     importSource?: GuestRecipe['importSource'],
+    initial?: Partial<
+      Omit<GuestRecipe, 'id' | 'createdAt' | 'updatedAt' | 'deletedAt' | 'syncStatus'>
+    >,
   ) => Promise<{ recipe: GuestRecipe; prompt: AccountPromptKind | null }>;
+  /** Persist edits to an existing recipe; kicks sync when signed in. */
+  updateRecipe: (
+    id: string,
+    patch: Partial<
+      Omit<GuestRecipe, 'id' | 'createdAt' | 'importSource' | 'importRef' | 'deletedAt'>
+    >,
+  ) => Promise<GuestRecipe | undefined>;
   saveSharedRecipe: () => Promise<{ recipe: GuestRecipe; prompt: AccountPromptKind | null }>;
   recordShare: (recipeId: string) => Promise<AccountPromptKind | null>;
   getRecipe: (id: string) => GuestRecipe | undefined;
@@ -469,13 +482,25 @@ function GuestSessionInner({ children }: { children: ReactNode }) {
         }
         return { recipe, prompt };
       },
-      createManualRecipe: async (importSource = 'manual') => {
+      createManualRecipe: async (importSource = 'manual', initial) => {
         let prompt: AccountPromptKind | null = null;
-        let recipe = buildBlankRecipe(importSource);
+        let recipe: GuestRecipe = {
+          ...buildBlankRecipe(importSource),
+          ...initial,
+          importSource: initial?.importSource ?? importSource,
+        };
         let shouldSync = false;
         await mutate((s) => {
           const signed = Boolean(s.signedIn);
-          recipe = { ...recipe, syncStatus: initialSyncStatus(signed) };
+          const t = nowIso();
+          recipe = {
+            ...recipe,
+            id: recipe.id || uid('recipe'),
+            createdAt: recipe.createdAt || t,
+            updatedAt: t,
+            syncStatus: initialSyncStatus(signed),
+            deletedAt: null,
+          };
           shouldSync = signed;
           let next: GuestStoreSnapshot = {
             ...s,
@@ -498,6 +523,38 @@ function GuestSessionInner({ children }: { children: ReactNode }) {
           void runSync(authSessionRef.current);
         }
         return { recipe, prompt };
+      },
+      updateRecipe: async (id, patch) => {
+        let updated: GuestRecipe | undefined;
+        let shouldSync = false;
+        await mutate((s) => {
+          const signed = Boolean(s.signedIn);
+          const t = nowIso();
+          let found = false;
+          const recipes = s.recipes.map((r) => {
+            if (r.id !== id || r.deletedAt) return r;
+            found = true;
+            updated = {
+              ...r,
+              ...patch,
+              id: r.id,
+              createdAt: r.createdAt,
+              importSource: r.importSource,
+              importRef: r.importRef,
+              deletedAt: r.deletedAt,
+              updatedAt: t,
+              syncStatus: signed ? ('pending' as SyncStatus) : r.syncStatus || 'local',
+            };
+            return updated;
+          });
+          if (!found) return s;
+          shouldSync = signed;
+          return { ...s, recipes };
+        });
+        if (shouldSync) {
+          void runSync(authSessionRef.current);
+        }
+        return updated;
       },
       saveSharedRecipe: async () => {
         let prompt: AccountPromptKind | null = null;

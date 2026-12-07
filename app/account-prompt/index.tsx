@@ -14,12 +14,20 @@ type Variant = AccountPromptKind | 'banner-quiet';
 
 /** Guest A1–A6 — AccountPrompt sheet variants (+ quiet banner redirect). */
 export default function AccountPromptScreen() {
-  const { variant: raw = 'n-recipes' } = useLocalSearchParams<{ variant?: string }>();
+  const {
+    variant: raw = 'n-recipes',
+    recipeId,
+    continue: continueTo,
+  } = useLocalSearchParams<{
+    variant?: string;
+    recipeId?: string;
+    continue?: string;
+  }>();
   const variant = (raw as Variant) || 'n-recipes';
   const { locale } = useLocale();
   const { colors, type, radius, space } = useTheme();
   const insets = useSafeAreaInsets();
-  const { recipes, notePromptShown, seedDemoData, signedIn } = useGuestSession();
+  const { recipes, notePromptShown, seedDemoData, signedIn, getRecipe } = useGuestSession();
   const c = copy(locale);
 
   useEffect(() => {
@@ -41,9 +49,14 @@ export default function AccountPromptScreen() {
     return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
   }
 
+  const linked =
+    (typeof recipeId === 'string' && recipeId ? getRecipe(recipeId) : undefined) || recipes[0];
+  const recipeTitle =
+    locale === 'hi' && linked?.titleHi ? linked.titleHi : linked?.title || c.ap.saveFallbackTitle;
+
   const variantCopy =
     variant === 'first-save'
-      ? c.ap.save
+      ? { title: c.ap.save.title, body: c.ap.save.body(recipeTitle) }
       : variant === 'first-import'
         ? c.ap.import
         : variant === 'first-share'
@@ -62,6 +75,16 @@ export default function AccountPromptScreen() {
           : null;
 
   const dismiss = () => {
+    // After first Save of a new recipe: Not now continues to detail (not home).
+    if (continueTo === 'detail' && typeof recipeId === 'string' && recipeId) {
+      router.replace(`/recipe/${recipeId}`);
+      return;
+    }
+    // Legacy create-before-edit path (kept for deep links).
+    if (continueTo === 'edit' && typeof recipeId === 'string' && recipeId) {
+      router.replace(`/recipe/${recipeId}/edit`);
+      return;
+    }
     if (variant === 'first-import' && recipes[0]) {
       router.replace(`/recipe/${recipes[recipes.length - 1].id}`);
       return;
