@@ -18,7 +18,7 @@ import {
   Tag,
 } from '@/components/ui';
 import { copy } from '@/lib/i18n/copy';
-import type { GuestRecipe } from '@/lib/guest-store';
+import { NEW_RECIPE_ID, type GuestRecipe } from '@/lib/guest-store';
 
 function localizedRecipe(recipe: GuestRecipe, hi: boolean) {
   return {
@@ -47,7 +47,6 @@ export default function MyRecipesScreen() {
     showToast,
     seedDemoData,
     claimMerge,
-    createManualRecipe,
     shoppingItems,
     recipesSynced,
     unsyncedCount,
@@ -110,18 +109,9 @@ export default function MyRecipesScreen() {
               <Button
                 variant="ghost"
                 block
-                onPress={() => {
-                  void (async () => {
-                    const { recipe, prompt } = await createManualRecipe('manual');
-                    if (prompt) {
-                      router.replace(
-                        `/account-prompt?variant=${prompt}&recipeId=${encodeURIComponent(recipe.id)}&continue=edit`,
-                      );
-                    } else {
-                      router.replace(`/recipe/${recipe.id}/edit`);
-                    }
-                  })();
-                }}
+                onPress={() =>
+                  router.push(`/recipe/${NEW_RECIPE_ID}/edit?from=home&source=manual`)
+                }
               >
                 {c.empty.secondary}
               </Button>

@@ -16,7 +16,12 @@ import {
 } from '@/components/ui';
 import type { Diet, FoodArt, PastelTone } from '@/components/ui';
 import { copy } from '@/lib/i18n/copy';
-import { uid, type GuestIngredient } from '@/lib/guest-store';
+import {
+  NEW_RECIPE_ID,
+  uid,
+  type GuestIngredient,
+  type GuestRecipe,
+} from '@/lib/guest-store';
 
 type DraftIngredient = GuestIngredient & { key: string };
 type DraftStep = { key: string; text: string };
@@ -24,6 +29,8 @@ type DraftStep = { key: string; text: string };
 const DIETS: Diet[] = ['veg', 'jain', 'egg', 'nonveg', 'vegan'];
 const ARTS: FoodArt[] = ['bowl', 'thali', 'roti', 'glass'];
 const TONES: PastelTone[] = ['haldi', 'mint', 'sky', 'rose', 'pista', 'peach'];
+
+const IMPORT_SOURCES: GuestRecipe['importSource'][] = ['manual', 'screenshot', 'text', 'url'];
 
 function blankIngredient(): DraftIngredient {
   return { key: uid('ing'), title: '', qty: '' };
@@ -44,17 +51,54 @@ function parseTags(raw: string): { label: string; tone: PastelTone }[] {
     }));
 }
 
-/** Artboard 07 — Recipe editor (create / edit). */
+function parseImportSource(raw: string | undefined): GuestRecipe['importSource'] {
+  if (raw && (IMPORT_SOURCES as string[]).includes(raw)) {
+    return raw as GuestRecipe['importSource'];
+  }
+  return 'manual';
+}
+
+function leaveEditor(opts: { isNew: boolean; id: string; from?: string }) {
+  // Prefer pop so Import → draft → Back returns to the same Import (no new Untitled).
+  if (router.canGoBack()) {
+    router.back();
+    return;
+  }
+  if (opts.isNew) {
+    router.replace(opts.from === 'import' ? '/import' : '/(tabs)');
+    return;
+  }
+  if (opts.id) {
+    router.replace(`/recipe/${opts.id}`);
+    return;
+  }
+  router.replace('/(tabs)');
+}
+
+/** Artboard 07 — Recipe editor (create / edit). Never a StubScreen. */
 export default function RecipeEditorScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const {
+    id,
+    from,
+    source: sourceParam,
+  } = useLocalSearchParams<{ id: string; from?: string; source?: string }>();
   const { locale } = useLocale();
   const { colors, type, space, radius } = useTheme();
-  const { getRecipe, updateRecipe, showToast, ready } = useGuestSession();
+  const { getRecipe, updateRecipe, createManualRecipe, showToast, ready } = useGuestSession();
   const insets = useSafeAreaInsets();
   const c = copy(locale);
   const hi = locale === 'hi';
 
-  const recipe = useMemo(() => (id ? getRecipe(id) : undefined), [id, getRecipe]);
+  const isNew = id === NEW_RECIPE_ID;
+  const importSource = parseImportSource(
+    typeof sourceParam === 'string' ? sourceParam : undefined,
+  );
+  const fromKey = typeof from === 'string' ? from : undefined;
+
+  const recipe = useMemo(
+    () => (id && !isNew ? getRecipe(id) : undefined),
+    [id, isNew, getRecipe],
+  );
 
   const [title, setTitle] = useState('');
   const [time, setTime] = useState('');
@@ -67,10 +111,25 @@ export default function RecipeEditorScreen() {
   const [ingredients, setIngredients] = useState<DraftIngredient[]>([blankIngredient()]);
   const [steps, setSteps] = useState<DraftStep[]>([blankStep()]);
   const [saving, setSaving] = useState(false);
-  const [hydratedId, setHydratedId] = useState<string | null>(null);
+  const [hydratedKey, setHydratedKey] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!recipe || recipe.id === hydratedId) return;
+    if (isNew) {
+      if (hydratedKey === NEW_RECIPE_ID) return;
+      setTitle('');
+      setTime('');
+      setServings('');
+      setSpice('');
+      setDiet('veg');
+      setArt('bowl');
+      setTone('haldi');
+      setTagsText('');
+      setIngredients([blankIngredient()]);
+      setSteps([blankStep()]);
+      setHydratedKey(NEW_RECIPE_ID);
+      return;
+    }
+    if (!recipe || recipe.id === hydratedKey) return;
     setTitle(hi && recipe.titleHi ? recipe.titleHi : recipe.title);
     setTime(hi && recipe.timeHi ? recipe.timeHi : recipe.time || '');
     setServings(hi && recipe.servingsHi ? recipe.servingsHi : recipe.servings || '');
@@ -100,21 +159,21 @@ export default function RecipeEditorScreen() {
         ? sourceSteps.map((text) => ({ key: uid('step'), text }))
         : [blankStep()],
     );
-    setHydratedId(recipe.id);
-  }, [recipe, hydratedId, hi]);
+    setHydratedKey(recipe.id);
+  }, [recipe, hydratedKey, hi, isNew]);
 
   if (!ready) {
     return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
   }
 
-  if (!recipe) {
+  if (!isNew && !recipe) {
     return (
       <View style={{ flex: 1, backgroundColor: colors.bg, padding: space[5], gap: space[4] }}>
         <AppHeader
           variant="compact"
           title={c.ed.title}
           backLabel={c.back}
-          onBack={() => router.replace('/(tabs)')}
+          onBack={() => leaveEditor({ isNew: false, id: id || '', from: fromKey })}
         />
         <Text style={[type.body, { color: colors.inkMuted }]}>{c.ed.missing}</Text>
       </View>
@@ -135,56 +194,75 @@ export default function RecipeEditorScreen() {
     setTone(nextTone);
   };
 
+  const buildPatch = () => {
+    const cleanedIngredients = ingredients
+      .map((ing) => ({
+        title: ing.title.trim(),
+        qty: ing.qty.trim(),
+      }))
+      .filter((ing) => ing.title.length > 0);
+    const cleanedSteps = steps.map((s) => s.text.trim()).filter(Boolean);
+    const cleanedTitle = title.trim() || c.ed.namePlaceholder;
+    const tags = parseTags(tagsText);
+
+    if (locale === 'hi') {
+      return {
+        titleHi: cleanedTitle,
+        title: recipe?.title || cleanedTitle,
+        timeHi: time.trim(),
+        time: recipe?.time || time.trim(),
+        servingsHi: servings.trim(),
+        servings: recipe?.servings || servings.trim(),
+        spiceHi: spice.trim(),
+        spice: recipe?.spice || spice.trim(),
+        diet,
+        art,
+        tone,
+        tags: tags.map((t) => ({ ...t, labelHi: t.label })),
+        ingredients: cleanedIngredients.map((ing) => ({
+          title: ing.title,
+          titleHi: ing.title,
+          qty: ing.qty,
+        })),
+        stepsHi: cleanedSteps,
+        steps: recipe?.steps?.length ? recipe.steps : cleanedSteps,
+      };
+    }
+
+    return {
+      title: cleanedTitle,
+      time: time.trim(),
+      servings: servings.trim(),
+      spice: spice.trim(),
+      diet,
+      art,
+      tone,
+      tags,
+      ingredients: cleanedIngredients,
+      steps: cleanedSteps,
+    };
+  };
+
   const save = async () => {
     if (saving) return;
     setSaving(true);
     try {
-      const cleanedIngredients = ingredients
-        .map((ing) => ({
-          title: ing.title.trim(),
-          qty: ing.qty.trim(),
-        }))
-        .filter((ing) => ing.title.length > 0);
-      const cleanedSteps = steps.map((s) => s.text.trim()).filter(Boolean);
-      const cleanedTitle = title.trim() || c.ed.namePlaceholder;
-      const tags = parseTags(tagsText);
+      const patch = buildPatch();
 
-      const patch =
-        locale === 'hi'
-          ? {
-              titleHi: cleanedTitle,
-              title: recipe.title || cleanedTitle,
-              timeHi: time.trim(),
-              time: recipe.time || time.trim(),
-              servingsHi: servings.trim(),
-              servings: recipe.servings || servings.trim(),
-              spiceHi: spice.trim(),
-              spice: recipe.spice || spice.trim(),
-              diet,
-              art,
-              tone,
-              tags: tags.map((t) => ({ ...t, labelHi: t.label })),
-              ingredients: cleanedIngredients.map((ing) => ({
-                title: ing.title,
-                titleHi: ing.title,
-                qty: ing.qty,
-              })),
-              stepsHi: cleanedSteps,
-              steps: recipe.steps.length ? recipe.steps : cleanedSteps,
-            }
-          : {
-              title: cleanedTitle,
-              time: time.trim(),
-              servings: servings.trim(),
-              spice: spice.trim(),
-              diet,
-              art,
-              tone,
-              tags,
-              ingredients: cleanedIngredients,
-              steps: cleanedSteps,
-            };
+      if (isNew) {
+        const { recipe: created, prompt } = await createManualRecipe(importSource, patch);
+        showToast(c.ed.savedToast);
+        if (prompt) {
+          router.replace(
+            `/account-prompt?variant=${prompt}&recipeId=${encodeURIComponent(created.id)}&continue=detail`,
+          );
+        } else {
+          router.replace(`/recipe/${created.id}`);
+        }
+        return;
+      }
 
+      if (!recipe) return;
       await updateRecipe(recipe.id, patch);
       showToast(c.ed.savedToast);
       router.replace(`/recipe/${recipe.id}`);
@@ -199,7 +277,9 @@ export default function RecipeEditorScreen() {
         variant="compact"
         title={c.ed.title}
         backLabel={c.back}
-        onBack={() => router.back()}
+        onBack={() =>
+          leaveEditor({ isNew, id: recipe?.id || id || '', from: fromKey })
+        }
         actions={
           <Button variant="tonal" size="sm" loading={saving} onPress={() => void save()}>
             {c.ed.save}

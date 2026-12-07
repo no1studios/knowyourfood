@@ -75,7 +75,12 @@ export default function AccountPromptScreen() {
           : null;
 
   const dismiss = () => {
-    // Create-own / write-yourself: Not now must not abandon the editor.
+    // After first Save of a new recipe: Not now continues to detail (not home).
+    if (continueTo === 'detail' && typeof recipeId === 'string' && recipeId) {
+      router.replace(`/recipe/${recipeId}`);
+      return;
+    }
+    // Legacy create-before-edit path (kept for deep links).
     if (continueTo === 'edit' && typeof recipeId === 'string' && recipeId) {
       router.replace(`/recipe/${recipeId}/edit`);
       return;
