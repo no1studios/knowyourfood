@@ -64,9 +64,38 @@ lib/                 # i18n, api/db/auth/analytics stubs
 src/theme/           # Locked DS theme (kyf-theme.ts)
 ```
 
+## Vercel Expo web (shareable URL)
+
+Static SPA export of the Expo web app (same `web.output: "single"` as local Metro). Config: root [`vercel.json`](./vercel.json).
+
+**Do not reuse** the API project (`knowyourfood-virid`, Root Directory `apps/api`). Create a **second** Vercel project for this web app:
+
+1. Vercel → **Add New…** → **Project** → import `no1studios/knowyourfood`
+2. **Root Directory**: leave as repo root (`.`) — not `apps/api`
+3. Framework: **Other** (from `vercel.json`)
+4. Build: `npx expo export -p web` → Output: `dist`
+5. Env (Production + Preview):
+   - `EXPO_PUBLIC_AUTH_API_URL` = `https://knowyourfood-virid.vercel.app/api`
+   - Optional: Google public client IDs (`EXPO_PUBLIC_GOOGLE_*`) — same as local; no secrets
+6. Deploy → share the `*.vercel.app` URL
+7. On **knowyourfood-virid** (API): Settings → Env → `CORS_ALLOWED_ORIGINS` = the web origin (e.g. `https://knowyourfood-web.vercel.app`), then redeploy API so browser auth works
+
+Local export check (does not replace `npm run web`):
+
+```bash
+cd /Users/girir/knowyourfood && npm run export:web
+# output in dist/
+```
+
+CLI redeploy (after `vercel login` + link to the **web** project):
+
+```bash
+cd /Users/girir/knowyourfood && npx vercel --prod
+```
+
 ## Vercel API (`apps/api`)
 
-Import the repo in Vercel with **Root Directory `apps/api`** (Framework: Next.js). See [`apps/api/README.md`](./apps/api/README.md) for env vars, mock OTP (`123456`), Neon `DATABASE_URL`, MSG91 live SMS, and health check. Keep `AUTH_MOCK=true` until MSG91 keys are set.
+Import the repo in Vercel with **Root Directory `apps/api`** (Framework: Next.js) — existing project **`knowyourfood-virid`**. See [`apps/api/README.md`](./apps/api/README.md) for env vars, mock OTP (`123456`), Neon `DATABASE_URL`, MSG91 live SMS, and health check. Keep `AUTH_MOCK=true` until MSG91 keys are set.
 
 Local API:
 
