@@ -84,7 +84,7 @@ Local export check (does not replace `npm run web`):
 
 ```bash
 cd /Users/girir/knowyourfood && npm run export:web
-# output in dist/
+# output in dist/ (fonts moved to assets/vendor so Vercel does not drop node_modules paths)
 ```
 
 CLI redeploy (after `vercel login` + link to the **web** project):
