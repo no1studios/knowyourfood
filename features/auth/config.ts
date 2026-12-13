@@ -7,15 +7,15 @@ import { Platform } from 'react-native';
 
 import type { AuthCapability, AuthMode } from './types';
 
-function env(name: string): string | undefined {
-  const value = process.env[name];
+/** Read a public Expo env value. Use static `process.env.EXPO_PUBLIC_*` access so Metro can inline at export. */
+function trimEnv(value: string | undefined): string | undefined {
   if (typeof value !== 'string') return undefined;
   const trimmed = value.trim();
   return trimmed.length > 0 ? trimmed : undefined;
 }
 
-function flagTrue(name: string): boolean {
-  const v = env(name)?.toLowerCase();
+function flagTrue(value: string | undefined): boolean {
+  const v = trimEnv(value)?.toLowerCase();
   return v === '1' || v === 'true' || v === 'yes';
 }
 
@@ -32,12 +32,14 @@ export type AuthPublicConfig = {
 
 export function getAuthPublicConfig(): AuthPublicConfig {
   return {
-    apiBaseUrl: env('EXPO_PUBLIC_AUTH_API_URL'),
-    googleWebClientId: env('EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID') ?? env('EXPO_PUBLIC_GOOGLE_CLIENT_ID'),
-    googleIosClientId: env('EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID'),
-    googleAndroidClientId: env('EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID'),
-    mockOtp: env('EXPO_PUBLIC_AUTH_MOCK_OTP') ?? '123456',
-    forceMock: flagTrue('EXPO_PUBLIC_AUTH_MOCK'),
+    apiBaseUrl: trimEnv(process.env.EXPO_PUBLIC_AUTH_API_URL),
+    googleWebClientId:
+      trimEnv(process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID) ??
+      trimEnv(process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID),
+    googleIosClientId: trimEnv(process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID),
+    googleAndroidClientId: trimEnv(process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID),
+    mockOtp: trimEnv(process.env.EXPO_PUBLIC_AUTH_MOCK_OTP) ?? '123456',
+    forceMock: flagTrue(process.env.EXPO_PUBLIC_AUTH_MOCK),
   };
 }
 
