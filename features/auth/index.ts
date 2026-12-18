@@ -27,7 +27,13 @@ export {
   linkPhoneToSession,
   normalizeIndiaPhone,
 } from './phone';
-export { getGoogleAuthRequestConfig, Google } from './google';
+export {
+  getGoogleAuthRequestConfig,
+  googleIdTokenFromAuthResult,
+  waitForGoogleAuthIdToken,
+  Google,
+  type GoogleAuthPromptResult,
+} from './google';
 export { isAppleSignInAvailable } from './apple';
 export { authSessionStore } from './session';
 export { mergeHrefAfterAuth, type MergeVariant } from './post-auth';

@@ -13,9 +13,12 @@ import {
   authClient,
   getAuthCapabilities,
   getGoogleAuthRequestConfig,
+  googleIdTokenFromAuthResult,
   isGoogleLive,
   mergeHrefAfterAuth,
   registerGooglePrompt,
+  waitForGoogleAuthIdToken,
+  type GoogleAuthPromptResult,
 } from '@/features/auth';
 import { copy } from '@/lib/i18n/copy';
 
@@ -33,7 +36,9 @@ export default function AuthGoogleScreen() {
 
   const googleConfig = getGoogleAuthRequestConfig();
   const live = isGoogleLive();
-  const [request, , promptAsync] = Google.useAuthRequest(
+  // Web: request `id_token` (expo-auth-session ~58 `useAuthRequest` defaults to `token`).
+  // Native iOS/Android: hook keeps the authorization-code + auto-exchange path.
+  const [request, googleResponse, promptAsync] = Google.useIdTokenAuthRequest(
     live
       ? {
           clientId: googleConfig.clientId,
@@ -47,10 +52,18 @@ export default function AuthGoogleScreen() {
           scopes: ['openid', 'profile', 'email'],
         },
   );
+  const googleResponseRef = useRef<GoogleAuthPromptResult | null>(null);
+  googleResponseRef.current = googleResponse;
 
   useEffect(() => {
     if (live && promptAsync) {
-      registerGooglePrompt(async () => promptAsync() as ReturnType<typeof promptAsync>);
+      registerGooglePrompt(async () => {
+        const result = (await promptAsync()) as GoogleAuthPromptResult;
+        if (result.type !== 'success' || googleIdTokenFromAuthResult(result)) {
+          return result;
+        }
+        return waitForGoogleAuthIdToken(() => googleResponseRef.current, result);
+      });
     } else {
       registerGooglePrompt(undefined);
     }

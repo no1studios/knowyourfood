@@ -19,7 +19,7 @@ import {
 
 let googlePrompt: GoogleAuthRequestHelpers['promptAsync'] | undefined;
 
-/** Screens that own `Google.useAuthRequest` register their promptAsync here. */
+/** Screens that own `Google.useIdTokenAuthRequest` register their promptAsync here. */
 export function registerGooglePrompt(
   promptAsync: GoogleAuthRequestHelpers['promptAsync'] | undefined,
 ) {
