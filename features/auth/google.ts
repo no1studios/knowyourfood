@@ -16,14 +16,67 @@ import { AuthError, type AuthSession } from './types';
 
 WebBrowser.maybeCompleteAuthSession();
 
+export type GoogleAuthPromptResult = {
+  type: string;
+  authentication?: { idToken?: string | null; accessToken?: string | null } | null;
+  params?: Record<string, string>;
+};
+
 export type GoogleAuthRequestHelpers = {
   /** Call from a component that owns the AuthSession hook result. */
-  promptAsync: () => Promise<{
-    type: string;
-    authentication?: { idToken?: string | null; accessToken?: string | null } | null;
-    params?: Record<string, string>;
-  }>;
+  promptAsync: () => Promise<GoogleAuthPromptResult>;
 };
+
+function trimmedToken(value: string | null | undefined): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
+/**
+ * Read the Google ID token from an AuthSession result.
+ * Web implicit `id_token` flow puts it on `params.id_token`.
+ * Native code exchange puts it on `authentication.idToken` (and often `params.id_token`).
+ */
+export function googleIdTokenFromAuthResult(
+  result: GoogleAuthPromptResult,
+): string | undefined {
+  return (
+    trimmedToken(result.authentication?.idToken) ||
+    trimmedToken(result.params?.id_token) ||
+    trimmedToken(result.params?.idToken)
+  );
+}
+
+/**
+ * Native `useIdTokenAuthRequest` keeps `ResponseType.Code` and auto-exchanges
+ * after `promptAsync`. The prompt return value then has a code, not an ID token.
+ * Poll the hook's `response` until the exchange finishes.
+ */
+export async function waitForGoogleAuthIdToken(
+  getLatest: () => GoogleAuthPromptResult | null | undefined,
+  fallback: GoogleAuthPromptResult,
+  timeoutMs = 20000,
+): Promise<GoogleAuthPromptResult> {
+  if (googleIdTokenFromAuthResult(fallback) || fallback.type !== 'success') {
+    return fallback;
+  }
+  if (Platform.OS === 'web' || !fallback.params?.code) {
+    return fallback;
+  }
+
+  const started = Date.now();
+  while (Date.now() - started < timeoutMs) {
+    const latest = getLatest();
+    if (latest) {
+      if (latest.type !== 'success' || googleIdTokenFromAuthResult(latest)) {
+        return latest;
+      }
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  return getLatest() ?? fallback;
+}
 
 /** Build Google provider hook args for screens. */
 export function getGoogleAuthRequestConfig() {
@@ -93,7 +146,7 @@ async function exchangeGoogleIdToken(
 }
 
 /**
- * Complete Google sign-in using a promptAsync from useAuthRequest.
+ * Complete Google sign-in using a promptAsync from useIdTokenAuthRequest.
  * Falls back to mock when Google is not configured.
  */
 export async function signInWithGoogle(
@@ -123,10 +176,7 @@ export async function signInWithGoogle(
     throw new AuthError('google_failed', `Google sign-in failed (${result.type})`);
   }
 
-  const idToken =
-    result.authentication?.idToken ||
-    result.params?.id_token ||
-    undefined;
+  const idToken = googleIdTokenFromAuthResult(result);
 
   if (!idToken) {
     throw new AuthError(
